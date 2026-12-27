@@ -1,0 +1,87 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ape Mine VR</title>
+<style>body{margin:0;overflow:hidden;background:#2b0a45;font:16px sans-serif;color:#fff}#ui{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center}#ui[hidden]{display:none}button:disabled{background:#555}button{font:900 32px sans-serif;padding:24px 48px;border:0;border-radius:10px;background:#7b2ff7;color:#fff}</style><link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;900&display=swap" rel="stylesheet"></head>
+<body><div id="ui"><h1>Ape Mine VR</h1><button id="vr" disabled>Enter VR</button><p id="msg">Checking for a VR headset…</p><a href="index.html" style="color:#ff9ee5;font-size:22px">Back to launcher</a></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const MOD=new URLSearchParams(location.search).get('mod')!=='0';
+const V=THREE.Vector3,R=new THREE.WebGLRenderer({antialias:true});R.setSize(innerWidth,innerHeight);R.xr.enabled=true;document.body.appendChild(R.domElement);
+const S=new THREE.Scene();S.background=new THREE.Color(0x2a0b12);S.fog=new THREE.Fog(0x2a0b12,8,35);
+const cam=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.05,100),rig=new THREE.Group();cam.position.y=1.5;cam.rotation.order='YXZ';rig.add(cam);S.add(rig);
+S.add(new THREE.HemisphereLight(0xffffff,0x442233,1.1));
+const mat=c=>new THREE.MeshLambertMaterial({color:c});
+function box(w,h,d,c,x,y,z){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(c));m.position.set(x,y,z);S.add(m);return m}
+box(40,.2,40,0x3b3440,0,-.1,0);S.add(new THREE.GridHelper(40,40,0x66505a,0x554650));
+for(let i=0;i<30;i++){const a=i*2.4,r=5+i%7*2;box(1,1+i%4,1,0x514550,Math.cos(a)*r,(1+i%4)/2,Math.sin(a)*r)}
+const TYPES={'Backpack':[0x9a5a2c,.3],'Big Sunstone':[0xffb020,.45],'Copper':[0xc96f3b,.18],'Silver':[0xd8dde6,.18],'Iron':[0x7d818a,.18],'Gold':[0xffd43b,.18]};
+const gc=document.createElement('canvas');gc.width=gc.height=64;const gx=gc.getContext('2d'),gr=gx.createRadialGradient(32,32,2,32,32,32);
+gr.addColorStop(0,'rgba(255,230,150,.9)');gr.addColorStop(1,'rgba(255,140,0,0)');gx.fillStyle=gr;gx.fillRect(0,0,64,64);
+const glowMat=new THREE.SpriteMaterial({map:new THREE.CanvasTexture(gc),blending:THREE.AdditiveBlending,depthWrite:false});
+const sunMat=new THREE.MeshPhongMaterial({color:0xffa51f,emissive:0x8a3b00,shininess:90,flatShading:true});
+function sunstone(s){const g=new THREE.Group(),core=new THREE.Group();g.add(core);
+[[0,.12,0,1.25,0],[-.3,-.05,.05,.8,.6],[.3,-.08,0,.9,-.55],[0,-.1,.26,.65,.2],[.05,-.12,-.25,.7,-.2]].forEach(([px,py,pz,k,tilt])=>{const c=new THREE.Mesh(new THREE.OctahedronGeometry(s*.35),sunMat);c.scale.set(k*.7,k*1.6,k*.7);c.position.set(px*s,py*s,pz*s);c.rotation.z=tilt;core.add(c)});
+const glow=new THREE.Sprite(glowMat);glow.scale.setScalar(s*2.4);g.add(glow);g.userData.glow=glow;return g}
+const items=[];
+function spawn(n,p){const[c,s]=TYPES[n];const g=n=='Backpack'?new THREE.BoxGeometry(s,s*1.2,s*.7):new THREE.DodecahedronGeometry(s/1.6);const m=n=='Big Sunstone'?sunstone(s):new THREE.Mesh(g,mat(c));m.position.copy(p);m.userData={glow:m.userData.glow,v:new V((Math.random()-.5)*2,Math.random()*2,(Math.random()-.5)*2),h:s/2};S.add(m);items.push(m);if(items.length>300)S.remove(items.shift())}
+Object.keys(TYPES).forEach((n,i)=>spawn(n,new V(i*.6-1.5,1,-2.5)));
+// menu
+const cv=document.createElement('canvas');cv.width=640;cv.height=740;const x=cv.getContext('2d'),tex=new THREE.CanvasTexture(cv);tex.minFilter=THREE.LinearFilter;
+const menu=new THREE.Mesh(new THREE.PlaneGeometry(.36,.416),new THREE.MeshBasicMaterial({map:tex,side:2,transparent:true,depthTest:false,fog:false}));menu.renderOrder=9;menu.visible=false;
+let tab='Dupe',amt=1,fly=false,fast=false,long=false,low=false,rainbow=false,hits=[];
+function rr(l,t,w,h,r,fill,line){x.beginPath();x.moveTo(l+r,t);x.arcTo(l+w,t,l+w,t+h,r);x.arcTo(l+w,t+h,l,t+h,r);x.arcTo(l,t+h,l,t,r);x.arcTo(l,t,l+w,t,r);x.closePath();if(fill){x.fillStyle=fill;x.fill()}if(line){x.strokeStyle=line;x.lineWidth=3;x.stroke()}}
+function txt(t,px,py,size,c,al,wt){x.fillStyle=c||'#fff';x.font=(wt||700)+' '+size+'px Rubik,sans-serif';x.textAlign=al||'center';x.textBaseline='middle';x.fillText(t,px,py)}
+function btn(t,l,tp,w,h,fill,line,size,fn){rr(l,tp,w,h,14,fill,line);txt(t,l+w/2,tp+h/2,size);hits.push([l,tp,w,h,fn])}
+function draw(){hits=[];x.clearRect(0,0,640,740);rr(2,2,636,736,36,'#1a0b2e','#ff4fd8');
+txt('Hamburbur | Gilla Mods',32,52,30,'#fff','left',900);txt('Made by Claude',558,52,15,'#e3c4ff','right');rr(568,32,40,40,10,'#fff');txt('C',588,53,28,'#d95f00','center',900);
+['Movement','Player','Visuals','Fun','Dupe'].forEach((t,i)=>btn(t,32+i*117,96,108,52,tab==t?'#c81e82':'#3a1a5e',null,17,()=>tab=t));
+if(tab=='Dupe'){txt('Dupe amount',32,172,18,'#e3c4ff','left',500);
+[1,10,50,100].forEach((n,i)=>btn('x'+n,32+i*146,190,138,52,amt==n?'#7b2ff7':'#3a1a5e',amt==n?'#d08bff':'#7a3fb0',20,()=>amt=n));
+Object.keys(TYPES).forEach((n,i)=>{const y=258+i*54;rr(32,y,576,46,12,'#2a1247','#7a3fb0');txt(n,50,y+23,22,'#fff','left');btn('DUPE',496,y+1,110,44,'#7b2ff7',null,19,()=>dupe(n))});
+btn('DUPE ALL',32,596,576,64,'#a3156b','#ff7ad9',22,()=>Object.keys(TYPES).forEach(dupe))}
+else{const list={Movement:[['Fly',fly,()=>fly=!fly],['Speed boost',fast,()=>fast=!fast]],Player:[['Long arms',long,()=>long=!long]],Visuals:[['Rainbow fur',rainbow,()=>rainbow=!rainbow]],Fun:[['Low gravity',low,()=>low=!low]]}[tab];
+list.forEach(([n,on,fn],i)=>btn(n+': '+(on?'ON':'OFF'),32,180+i*100,576,84,on?'#7b2ff7':'#2a1247',on?'#d08bff':'#7a3fb0',24,fn))}
+txt(tab+' tab',32,708,17,'#e3c4ff','left',500);txt('Concept design · not a real mod',608,708,17,'#e3c4ff','right',500);tex.needsUpdate=true}
+function dupe(n){const d=new V(0,0,-1).applyQuaternion(cam.getWorldQuaternion(new THREE.Quaternion()));d.y=0;d.normalize();const p=cam.getWorldPosition(new V()).addScaledVector(d,1.5);for(let i=0;i<amt;i++)spawn(n,p)}
+draw();document.fonts.load("900 30px Rubik").then(draw,draw);
+const ray=new THREE.Raycaster();
+function click(){if(!menu.visible)return;const h=ray.intersectObject(menu)[0];if(!h)return;const px=h.uv.x*640,py=(1-h.uv.y)*740;const b=hits.find(([l,t,w,ht])=>px>=l&&px<=l+w&&py>=t&&py<=t+ht);if(b){b[4]();draw()}}
+// pointer cursor
+const pc=document.createElement('canvas');pc.width=pc.height=64;const p2=pc.getContext('2d');
+p2.beginPath();[[4,4],[4,52],[17,41],[26,60],[37,55],[28,37],[45,37]].forEach(([a,b],i)=>i?p2.lineTo(a,b):p2.moveTo(a,b));p2.closePath();p2.fillStyle='#fff';p2.fill();p2.lineWidth=5;p2.strokeStyle='#000';p2.stroke();
+const cg=new THREE.PlaneGeometry(.028,.028);cg.translate(.0131,-.0131,0);
+const cursor=new THREE.Mesh(cg,new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(pc),transparent:true,depthTest:false,fog:false}));cursor.renderOrder=10;cursor.visible=false;menu.add(cursor);
+function aim(c){ray.set(c.getWorldPosition(new V()),new V(0,0,-1).applyQuaternion(c.getWorldQuaternion(new THREE.Quaternion())))}
+function point(){cursor.visible=false;const h=hands.find(h=>h.src&&h.src.handedness=='right');if(!h||!menu.visible)return;S.updateMatrixWorld();aim(h.c);const hit=ray.intersectObject(menu,false)[0];if(hit){menu.worldToLocal(cursor.position.copy(hit.point));cursor.visible=true}}
+// open animation and chime
+let ac=null,openT=1;
+function chime(){if(!ac)return;ac.resume();const t=ac.currentTime;[523.25,783.99,1046.5,1318.5].forEach((f,i)=>{const o=ac.createOscillator(),g=ac.createGain(),a=t+i*.06;o.type='sine';o.frequency.setValueAtTime(f*.98,a);o.frequency.exponentialRampToValueAtTime(f,a+.08);g.gain.setValueAtTime(.0001,a);g.gain.exponentialRampToValueAtTime(.12,a+.03);g.gain.exponentialRampToValueAtTime(.0001,a+.9);o.connect(g);g.connect(ac.destination);o.start(a);o.stop(a+1)})}
+function grow(dt){openT=Math.min(1,openT+dt/.35);const k=openT-1;menu.scale.setScalar(Math.max(.01,1+2.7*k*k*k+1.7*k*k))}
+// monkey hands
+function monkeyHand(){const g=new THREE.Group(),fur=mat(0x2f66ff),skin=mat(0x8f8f99);
+const part=(r,sx,sy,sz,m,x,y,z,p)=>{const o=new THREE.Mesh(new THREE.SphereGeometry(r,14,10),m);o.scale.set(sx,sy,sz);o.position.set(x,y,z);(p||g).add(o);return o};
+part(.06,1,.55,1.1,fur,0,0,0);part(.045,1,.35,1.1,skin,0,-.025,0);part(.042,1,1,2,fur,0,0,.11);
+[-.042,-.014,.014,.042].forEach(px=>{part(.016,1,1,2.4,fur,px,0,-.085);part(.014,1,1,1.3,skin,px,-.008,-.125)});
+const th=new THREE.Group();g.add(th);part(.019,1,1,2.2,fur,0,0,-.03,th);part(.016,1,1,1.2,skin,0,-.006,-.068,th);
+g.userData={fur,th};g.userData.side=s=>{th.position.set(.055*s,-.01,.02);th.rotation.y=-.7*s};g.userData.side(1);return g}
+// VR controllers
+const hands=[0,1].map(i=>{const c=R.xr.getController(i);rig.add(c);const paw=monkeyHand();rig.add(paw);const h={c,paw,src:null,prev:null,was:false};
+c.addEventListener('connected',e=>{h.src=e.data;paw.userData.side(e.data.handedness=='left'?1:-1);if(e.data.handedness=='left'){c.add(menu);menu.position.set(.08,.2,-.08);menu.rotation.set(-.5,0,0)}else c.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new V(),new V(0,0,-1.5)])))});
+c.addEventListener('disconnected',()=>{h.src=null;h.prev=null});
+c.addEventListener('selectstart',()=>{if(h.src&&h.src.handedness=='right'){aim(c);click()}});return h});
+const vel=new V();
+function vrMove(dt){const sp=fast?2:1;let touching=false,flying=false;rig.updateMatrixWorld();
+for(const h of hands){h.paw.visible=!!h.src;if(!h.src)continue;const gp=h.src.gamepad,b=i=>gp&&gp.buttons[i]&&gp.buttons[i].pressed;
+if(h.src.handedness=='left'){const d=b(4)||b(5);if(MOD&&d&&!h.was){menu.visible=!menu.visible;if(menu.visible){openT=0;menu.scale.setScalar(.01);chime()}}h.was=d}
+if(fly&&b(1)){flying=true;vel.set(0,0,-1).applyQuaternion(h.c.getWorldQuaternion(new THREE.Quaternion())).multiplyScalar(4*sp)}
+const head=cam.position,p=h.c.position.clone().sub(head).multiplyScalar(long?2.2:1.5).add(head);h.paw.position.copy(p);h.paw.quaternion.copy(h.c.quaternion);
+if(rig.position.y+p.y<.08){touching=true;if(h.prev){const d=p.clone().sub(h.prev).multiplyScalar(-sp);rig.position.x+=d.x;rig.position.z+=d.z;vel.set(d.x/dt,Math.max(0,d.y/dt),d.z/dt).clampLength(0,7);rig.position.y+=Math.max(0,d.y)}h.prev=p}else h.prev=null}
+if(!flying){if(!touching)vel.y-=(low?3:9.8)*dt;else vel.y=Math.max(vel.y,0)}
+if(!touching||flying)rig.position.addScaledVector(vel,dt);
+if(rig.position.y<=0){rig.position.y=0;vel.y=Math.max(0,vel.y);if(!touching){vel.x*=.85;vel.z*=.85}}}
+let last=0;R.setAnimationLoop(t=>{const dt=Math.min(.05,(t-last)/1000)||.016;last=t;if(!R.xr.isPresenting)return;vrMove(dt);grow(dt);point();hands.forEach((h,i)=>h.paw.userData.fur.color.setHSL(rainbow?(t/3000+i*.5)%1:.62,1,.59));
+for(const m of items){const u=m.userData;if(u.glow){m.children[0].rotation.y=t/1500;u.glow.scale.setScalar(u.h*(4.8+Math.sin(t/300)*.6))}u.v.y-=9.8*dt;m.position.addScaledVector(u.v,dt);if(m.position.y<u.h){m.position.y=u.h;u.v.y*=-.3;u.v.x*=.9;u.v.z*=.9}}R.render(S,cam)});
+const vr=document.getElementById('vr'),msg=document.getElementById('msg');
+vr.onclick=async()=>{const AC=window.AudioContext||window.webkitAudioContext;if(AC){ac=ac||new AC();ac.resume()}try{const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});menu.visible=false;cam.rotation.set(0,0,0);rig.position.set(0,0,0);await R.xr.setSession(s);document.getElementById('ui').hidden=true;s.addEventListener('end',()=>{document.getElementById('ui').hidden=false;rig.position.set(0,0,0);cam.position.set(0,1.5,0)})}catch(e){msg.textContent='VR could not start. Allow VR in your browser, then press Enter VR again.'}};
+const no=()=>msg.textContent='This game is VR only. Open this page over https in your headset’s browser.';
+if(navigator.xr)navigator.xr.isSessionSupported('immersive-vr').then(ok=>{if(ok){vr.disabled=false;msg.textContent='X or Y opens the menu. Right trigger clicks. Push the floor with your hands to move.'}else no()}).catch(no);else no();
+onresize=()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();R.setSize(innerWidth,innerHeight)};
+</script></body></html>
